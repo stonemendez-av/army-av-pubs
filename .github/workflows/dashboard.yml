@@ -14,6 +14,7 @@ on:
   push:
     paths:
       - "pubs.txt"
+      - "ng_pubs.txt"
       - "army_pubs_dashboard.py"
       - "notify_url.txt"
       - ".github/workflows/dashboard.yml"
