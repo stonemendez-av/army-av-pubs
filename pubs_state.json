@@ -695,5 +695,32 @@
         "seen": "2026-10-13"
       }
     ]
+  },
+  "ng-sup-1-to-ar-95-1": {
+    "pub_id": "ng-sup-1-to-ar-95-1",
+    "url": "https://www.ngbpmc.ng.mil/Publications/National-Guard-Regulations/",
+    "number": "Sup 1 to AR 95-1",
+    "date": "28 Nov 2018",
+    "title": "Flight Regulations",
+    "status": "",
+    "uoi": [
+      {
+        "text": "PDF",
+        "href": "https://www.ngbpmc.ng.mil/Portals/27/Publications/ngr/NG%20Supplement%201%20to%20AR%2095-1%20-%2020181130.pdf?ver=2018-12-17-145411-030"
+      }
+    ],
+    "change": "",
+    "category": "NG SUP",
+    "source": "ng-static",
+    "first_seen": "2026-12-06",
+    "last_checked": "2026-12-06",
+    "last_changed": "2026-12-06",
+    "history": [
+      {
+        "date": "28 Nov 2018",
+        "change": "",
+        "seen": "2026-12-06"
+      }
+    ]
   }
 }
