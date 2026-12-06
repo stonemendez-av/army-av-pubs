@@ -1,0 +1,7 @@
+# National Guard pubs to track, from the NG regulations page:
+# https://www.ngbpmc.ng.mil/Publications/National-Guard-Regulations/
+#
+# One per line, matching the exact text in the "Issuance" column of that page
+# (for example "Sup 1 to AR 95-1"). Lines starting with # are ignored.
+
+Sup 1 to AR 95-1
