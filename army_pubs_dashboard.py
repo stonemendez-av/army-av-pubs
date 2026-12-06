@@ -159,9 +159,6 @@ HEADERS = {
     "Referer": "https://armypubs.army.mil/",
 }
 
-# Same headers for the National Guard site, with a matching referer.
-NG_HEADERS = dict(HEADERS, Referer="https://www.ngbpmc.ng.mil/")
-
 # Seconds to wait between requests, to stay polite to the server.
 REQUEST_DELAY = 1.5
 
@@ -344,143 +341,93 @@ def parse_detail(html, page_url):
 # National Guard regulations (second source)
 # ---------------------------------------------------------------------------
 
+# NG regulations are STATIC entries. The NG site (ngbpmc.ng.mil) returns a
+# persistent 403 to cloud servers like GitHub's, so the page cannot be fetched
+# from the build. Instead, ng_pubs.txt carries each pub's known values, filled
+# in from a connection the NG site allows (a normal browser). To update one when
+# NG posts a new version, edit its line in ng_pubs.txt and commit; the changed
+# date flags the row UPDATED and alerts subscribers, same as an armypubs change.
+
 def read_ng_pubs(path):
     """
-    Read ng_pubs.txt into an ordered, de-duplicated list of NG issuance names,
-    each matching the exact text in the "Issuance" column of the NG regulations
-    page, e.g. "Sup 1 to AR 95-1". Missing file is fine (returns []).
+    Read ng_pubs.txt into a list of static NG entries. Each non-comment line is
+    pipe-delimited:  Issuance | Issuance Date | Title | PDF URL
+    (trailing fields may be omitted). Missing file is fine (returns []).
     """
-    names = []
+    entries = []
     seen = set()
     if not os.path.exists(path):
-        return names
+        return entries
     with open(path, "r", encoding="utf-8") as f:
         for raw in f:
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
-            key = norm(line)
-            if key not in seen:
-                seen.add(key)
-                names.append(line)
-    return names
+            parts = [p.strip() for p in line.split("|")]
+            number = parts[0] if parts else ""
+            if not number:
+                continue
+            key = norm(number)
+            if key in seen:
+                continue
+            seen.add(key)
+            entries.append({
+                "number": number,
+                "date": parts[1] if len(parts) > 1 else "",
+                "title": parts[2] if len(parts) > 2 else "",
+                "pdf": parts[3] if len(parts) > 3 else "",
+            })
+    return entries
 
 
-def fetch_ng(session):
-    last_err = None
-    for attempt in range(2):  # one retry, matching the APD fetch behavior
-        try:
-            resp = session.get(NG_REGS_URL, headers=NG_HEADERS, timeout=30)
-            resp.raise_for_status()
-            return resp.text
-        except Exception as e:
-            last_err = e
-            if attempt == 0:
-                time.sleep(3.0)
-    raise last_err
-
-
-def parse_ng_table(html, page_url):
+def check_ng(ng_entries, state):
     """
-    Parse the National Guard Regulations listing into a dict keyed by the
-    normalized Issuance name. The page is a single table with columns:
-    Issuance | Issuance Date | Issuance Title | OPR, where the first cell links
-    to the PDF. Returns {norm(name): {"number","date","title","uoi":[...]}}.
+    Build display rows for the static NG entries, mirroring check_all's change
+    detection against saved state. No network: the values come straight from
+    ng_pubs.txt. Editing a date in that file flags the row UPDATED on the next
+    run. NG regulations have no "Changes" concept, so only the date drives it.
     """
-    soup = BeautifulSoup(html, "html.parser")
-    out = {}
-    for tr in soup.find_all("tr"):
-        cells = tr.find_all(["td", "th"])
-        if len(cells) < 2:
-            continue
-        link = cells[0].find("a")
-        if not link:
-            continue  # skips the header row and any non-link rows
-        issuance = cells[0].get_text(strip=True)
-        if not issuance:
-            continue
-        href = (link.get("href") or "").strip()
-        date = cells[1].get_text(strip=True) if len(cells) > 1 else ""
-        title = cells[2].get_text(strip=True) if len(cells) > 2 else ""
-        uoi = [{"text": "PDF", "href": urljoin(page_url, href)}] if href else []
-        out[norm(issuance)] = {"number": issuance, "date": date, "title": title, "uoi": uoi}
-    return out
-
-
-def check_ng(ng_names, state):
-    """
-    Check NG-sourced pubs from the National Guard Regulations page and return
-    display rows, mirroring check_all's change detection. NG regulations have no
-    "Changes" concept, so only the Issuance Date drives an update.
-    """
-    if not ng_names:
+    if not ng_entries:
         return []
     display = []
     today = today_str()
-    session = requests.Session()
 
-    table = None
-    fetch_err = None
-    try:
-        table = parse_ng_table(fetch_ng(session), NG_REGS_URL)
-    except Exception as e:
-        fetch_err = str(e)
-
-    for name in ng_names:
+    for e in ng_entries:
+        name = e["number"]
         pub_id = "ng-" + re.sub(r"[^a-z0-9]+", "-", norm(name)).strip("-")
         prev = state.get(pub_id)
-        row = {"pub_id": pub_id, "url": NG_REGS_URL}
-        rec = table.get(norm(name)) if table is not None else None
-
-        if rec is None:
-            # Fetch failed, or the pub was not found on the page this run.
-            if prev:
-                row.update(prev)
-            row["flag"] = "error"
-            row["error"] = fetch_err or "not found on NG regulations page"
-            row.setdefault("date", "")
-            row.setdefault("title", "")
-            row.setdefault("status", "")
-            row.setdefault("uoi", [])
-            row.setdefault("change", "")
-            row["number"] = row.get("number") or name
-            row["category"] = "NG SUP"
-            row["last_checked"] = prev.get("last_checked", "never") if prev else "never"
-            print("  [NG] {}  CHECK FAILED: {}".format(name, row["error"]))
-            display.append(row)
-            continue
+        uoi = [{"text": "PDF", "href": e["pdf"]}] if e.get("pdf") else []
 
         is_new = prev is None
-        date_changed = (not is_new) and prev.get("date", "") != rec["date"] and rec["date"] != ""
+        date_changed = (not is_new) and prev.get("date", "") != e["date"] and e["date"] != ""
         updated = date_changed
 
         entry = {
             "pub_id": pub_id,
-            "url": NG_REGS_URL,
-            "number": rec["number"] or (prev.get("number", "") if prev else name),
-            "date": rec["date"] or (prev.get("date", "") if prev else ""),
-            "title": rec["title"] or (prev.get("title", "") if prev else ""),
-            "status": "",            # NG listing has no status column
-            "uoi": rec["uoi"] if rec["uoi"] else (prev.get("uoi", []) if prev else []),
-            "change": "",            # NG regs have no Changes concept
-            "category": "NG SUP",    # own tab, grouped apart from APD pubs
-            "source": "ng",
+            "url": NG_REGS_URL,          # the Number links back to the NG listing
+            "number": name,
+            "date": e["date"] or (prev.get("date", "") if prev else ""),
+            "title": e["title"] or (prev.get("title", "") if prev else ""),
+            "status": "",                # NG listing has no status column
+            "uoi": uoi if uoi else (prev.get("uoi", []) if prev else []),
+            "change": "",                # NG regs have no Changes concept
+            "category": "NG SUP",        # own tab, grouped apart from APD pubs
+            "source": "ng-static",
             "first_seen": prev.get("first_seen", today) if prev else today,
             "last_checked": today,
             "last_changed": today if (is_new or updated) else (prev.get("last_changed", today) if prev else today),
             "history": prev.get("history", []) if prev else [],
         }
         if is_new or updated:
-            entry["history"].append({"date": rec["date"], "change": "", "seen": today})
+            entry["history"].append({"date": e["date"], "change": "", "seen": today})
 
         state[pub_id] = entry
-        row.update(entry)
+        row = dict(entry)
         row["flag"] = "new" if is_new else ("updated" if updated else "ok")
         row["change_only"] = False
         print("  [NG] {}  {}  {}".format(
-            entry["number"].ljust(18), (entry["date"] or "?").ljust(14), row["flag"].upper()))
+            name.ljust(18), (entry["date"] or "?").ljust(14), row["flag"].upper()))
         display.append(row)
-        time.sleep(REQUEST_DELAY)
 
     return display
 

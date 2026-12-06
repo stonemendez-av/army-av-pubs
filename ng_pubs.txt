@@ -1,7 +1,15 @@
-# National Guard pubs to track, from the NG regulations page:
-# https://www.ngbpmc.ng.mil/Publications/National-Guard-Regulations/
+# National Guard pubs, added as STATIC entries.
 #
-# One per line, matching the exact text in the "Issuance" column of that page
-# (for example "Sup 1 to AR 95-1"). Lines starting with # are ignored.
+# The NG site (ngbpmc.ng.mil) returns a persistent 403 to GitHub's servers, so
+# the build cannot fetch it live. Each pub's values are filled in here by hand,
+# read from a normal browser (which the NG site allows).
+#
+# Format, one per line, fields separated by the pipe character " | ":
+#   Issuance | Issuance Date | Title | PDF URL
+#
+# To update a pub when NG posts a new version: open the NG regulations page in a
+# browser, copy the new date and the new PDF link, edit the line below, and
+# commit. The changed date flags the row UPDATED and emails subscribers.
+# Lines starting with # are ignored.
 
-Sup 1 to AR 95-1
+Sup 1 to AR 95-1 | 28 Nov 2018 | Flight Regulations | https://www.ngbpmc.ng.mil/Portals/27/Publications/ngr/NG%20Supplement%201%20to%20AR%2095-1%20-%2020181130.pdf?ver=2018-12-17-145411-030
